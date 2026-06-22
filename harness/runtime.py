@@ -192,6 +192,7 @@ class ConversationRuntime:
         self.use_streaming = self.settings.get("ui.streaming", True)
         self.max_tool_rounds = self.settings.get("tools.max_tool_rounds", 8)
         self.tool_output_limit = self.settings.get("tools.tool_output_limit", 1500)
+        self.self_check = self.settings.get("model.self_check", True)
 
     def run_turn(self, user_input: str) -> TurnResult:
         """Run a turn: user message -> tool loop -> final response."""
@@ -238,6 +239,7 @@ class ConversationRuntime:
                 if display_text and not self.use_streaming:
                     ui.print_response(display_text)
                 self.session.add_assistant_message(content)
+                self._maybe_self_check(final_text, all_tool_results)
                 self.hooks.run_post_turn(final_text)
                 return self._build_result(user_input, final_text, all_tool_calls, all_tool_results, "completed")
 
@@ -310,6 +312,48 @@ class ConversationRuntime:
         self.session.total_prompt_tokens += usage.get("prompt_tokens", 0)
         self.session.total_completion_tokens += usage.get("completion_tokens", 0)
         return raw_content
+
+    def _maybe_self_check(self, answer: str, tool_results: list[ToolResult]) -> None:
+        """One extra pass that surfaces claims NOT backed by a tool result this turn.
+
+        Targets the model's confident-but-ungrounded statements (inventing file
+        contents / project purpose / acronym meanings). Skips trivial replies. The
+        critic is the same model, so treat its flags as a heads-up, not gospel.
+        """
+        if not self.self_check or len(answer.strip()) < 150:
+            return
+        observed = "\n\n".join(f"[{r.name}]\n{r.output[:500]}" for r in tool_results) \
+            or "(no tools were run this turn — so any factual claim is unverified)"
+        critic = (
+            "Audit the ANSWER for unsupported claims. Using ONLY the tool evidence below, "
+            "list each statement in the ANSWER that asserts a file's contents, a project's "
+            "purpose, or a term/acronym meaning that the evidence does NOT support (guessed "
+            "or inferred from a name). Be strict, but do not flag well-grounded statements.\n\n"
+            f"=== TOOL EVIDENCE ===\n{observed}\n\n=== ANSWER ===\n{answer}\n\n"
+            'Reply with ONLY a JSON object: {"unsupported": ["<short claim>", ...]}. '
+            "Empty list if every claim is supported."
+        )
+        msgs = [
+            {"role": "system", "content": "You are a strict fact-checker. Output only JSON."},
+            {"role": "user", "content": critic},
+        ]
+        try:
+            with ui.tool_spinner("self-check", "auditing claims..."):
+                raw = chat_completion(msgs, max_tokens=300, temperature=0.1)["choices"][0]["message"]["content"]
+        except Exception:
+            return
+        m = re.search(r"\{.*\}", raw, re.DOTALL)
+        if not m:
+            return
+        try:
+            flags = [str(x).strip() for x in json.loads(m.group(0)).get("unsupported", []) if str(x).strip()]
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            return
+        if flags:
+            ui.print_warning("Self-check — these claims were NOT verified against files this session:")
+            for f in flags[:8]:
+                ui.console.print(f"    [yellow]· {f}[/]")
+            ui.console.print("    [dim](inferred, not confirmed — verify before trusting)[/]")
 
     def _build_result(self, user_input, final_text, tool_calls, tool_results, stop_reason) -> TurnResult:
         return TurnResult(

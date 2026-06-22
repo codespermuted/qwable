@@ -36,6 +36,10 @@ DEFAULTS: dict[str, Any] = {
         # 15.4GB (f16) -> 11.5GB (q4_0) on one GPU. Use "f16" for max fidelity, or
         # "q8_0" for a middle ground. Quantized KV requires flash attention (on).
         "kv_cache_type": "q4_0",
+        # After a final answer, run one extra pass that flags claims not backed by a
+        # tool result this turn (catches confident-but-unverified statements). Costs
+        # one short LLM call per substantive turn; set False for max speed.
+        "self_check": True,
     },
     # Tool settings
     "tools": {
