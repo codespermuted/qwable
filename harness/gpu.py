@@ -1,6 +1,7 @@
 """GPU detection and model configuration."""
 from __future__ import annotations
 
+import os
 import subprocess
 import logging
 
@@ -12,7 +13,13 @@ MIN_TOTAL_VRAM_MB = 11_000
 
 
 def detect_gpus() -> list[dict]:
-    """Detect NVIDIA GPUs and their VRAM. Returns a list of {name, total_mb, free_mb}."""
+    """Detect NVIDIA GPUs and their VRAM. Returns a list of {name, total_mb, free_mb}.
+
+    Honors CUDA_VISIBLE_DEVICES — nvidia-smi lists all physical GPUs, but llama.cpp
+    only sees the ones CUDA exposes. Without this filter, pinning (e.g.
+    CUDA_VISIBLE_DEVICES=1) builds a tensor_split for GPUs CUDA can't use and the
+    context fails to create.
+    """
     try:
         result = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total,memory.free",
@@ -35,6 +42,20 @@ def detect_gpus() -> list[dict]:
                 "total_mb": int(parts[1]),
                 "free_mb": int(parts[2]),
             })
+
+    # Restrict to the GPUs CUDA actually exposes, in CUDA_VISIBLE_DEVICES order.
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is not None:
+        if visible.strip() == "":
+            return []  # explicitly no GPUs
+        selected = []
+        for tok in visible.split(","):
+            tok = tok.strip()
+            if tok.isdigit() and int(tok) < len(gpus):
+                selected.append(gpus[int(tok)])
+            # non-integer (UUID) tokens: can't map from nvidia-smi index — skip filtering
+        if selected:
+            return selected
     return gpus
 
 

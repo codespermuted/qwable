@@ -237,12 +237,20 @@ def _exec_glob(call: ToolCall, cwd: str) -> ToolResult:
     # concluding "not found".
     total = len(matches)
     if total > 300:
-        matches = matches[:300]
-        matches.append(
-            f"... TRUNCATED: showing 300 of {total} matches (alphabetical). "
-            f"Results are INCOMPLETE — narrow the path or pattern (e.g. search a "
-            f"subdirectory) rather than assuming missing files don't exist."
+        from collections import Counter
+        base = os.path.abspath(search_path)
+        roll = Counter()
+        for m in matches:
+            top = os.path.relpath(m, base).split(os.sep, 1)[0]
+            roll[top] += 1
+        rollup = ", ".join(f"{k}/={v}" for k, v in sorted(roll.items()))
+        head = matches[:300]
+        head.append(
+            f"... TRUNCATED: showing 300 of {total} (alphabetical). INCOMPLETE — do NOT "
+            f"assume unlisted items are absent; narrow the path/pattern. Full top-level "
+            f"breakdown under {search_path}: {rollup}"
         )
+        matches = head
     return ToolResult(name="Glob", output="\n".join(matches))
 
 

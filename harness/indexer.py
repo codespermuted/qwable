@@ -21,8 +21,9 @@ IGNORE_DIRS = {
     ".eggs", "egg-info", ".tox", ".claude",
 }
 
-# Max index length (to save tokens)
-MAX_INDEX_CHARS = 4000
+# Max index length (to save tokens). Lives in the system prompt, which has plenty of
+# room with a 64K context, so keep it generous enough for the dir skeleton + files.
+MAX_INDEX_CHARS = 8000
 
 # Key keyword patterns — when a file matches one, extract it as a tag
 KEYWORD_PATTERNS = [
@@ -35,10 +36,45 @@ KEYWORD_PATTERNS = [
 ]
 
 
+def _dir_skeleton(root: Path, max_depth: int = 3, per_dir_cap: int = 40, total_cap: int = 400) -> list[str]:
+    """A COMPLETE-by-breadth directory map (no alphabetical truncation hiding subtrees).
+
+    Lists every non-ignored directory down to max_depth, capping children PER PARENT
+    (not globally) so no single subtree can crowd out the others — every folder's
+    immediate children are shown even when a sibling folder is huge.
+    """
+    lines: list[str] = []
+    for dirpath, dirnames, _ in os.walk(root):
+        dirnames[:] = [d for d in sorted(dirnames) if d not in IGNORE_DIRS and not d.startswith(".")]
+        rel = os.path.relpath(dirpath, root)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        shown = dirnames[:per_dir_cap]
+        prefix = "" if rel == "." else rel + "/"
+        for d in shown:
+            lines.append(f"  {prefix}{d}/")
+        if len(dirnames) > per_dir_cap:
+            lines.append(f"  {prefix}... (+{len(dirnames) - per_dir_cap} more dirs)")
+        if depth + 1 >= max_depth:
+            dirnames[:] = []  # don't descend past max_depth
+        if len(lines) >= total_cap:
+            lines.append(f"  ... (directory map truncated at {total_cap})")
+            break
+    return lines
+
+
 def build_project_index(cwd: str) -> str:
     """Build a summary of the project's file structure, summaries, and key keywords."""
     root = Path(cwd)
     entries: list[str] = []
+
+    # Directory skeleton first — guarantees every top-level project/folder is visible
+    # even when the file listing below gets truncated. This is what the model should
+    # consult to know "what exists" instead of guessing.
+    skel = _dir_skeleton(root)
+    if skel:
+        entries.append("## Directory structure (complete to depth 3):")
+        entries.extend(skel)
+        entries.append("\n## Files:")
 
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".")]
