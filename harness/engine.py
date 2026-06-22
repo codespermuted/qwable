@@ -42,6 +42,13 @@ def get_llm():
         print_gpu_summary(gpus)
     config = build_llama_config(gpus)
 
+    # KV cache dtype — q4_0/q8_0 shrink Gemma's heavy iSWA KV cache (needs flash attn).
+    # ggml type ids: f16=1, q4_0=2, q8_0=8.
+    kv_type = str(settings.get("model.kv_cache_type", "q4_0")).lower()
+    kv_map = {"f16": 1, "q8_0": 8, "q4_0": 2}
+    if kv_type in kv_map and kv_type != "f16":
+        config["type_k"] = config["type_v"] = kv_map[kv_type]
+
     # Download model if needed
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     model_path = MODEL_DIR / model_file

@@ -8,3 +8,4 @@ build/
 *.gguf
 .port_sessions/
 .claude/
+.venv/

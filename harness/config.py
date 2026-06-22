@@ -30,6 +30,12 @@ DEFAULTS: dict[str, Any] = {
         # Gemma's chat template has no `system` role — fold the system prompt into
         # the first user turn before inference. Keep True for any Gemma model.
         "merge_system_into_user": True,
+        # KV cache dtype. Gemma's interleaved-SWA KV cache is heavy in f16, so the
+        # default n_ctx nearly fills a 16GB card (and f16 @ high n_ctx OOMs on a
+        # 2-GPU split). q4_0 is ~4x lighter and near-lossless — measured 16384 ctx:
+        # 15.4GB (f16) -> 11.5GB (q4_0) on one GPU. Use "f16" for max fidelity, or
+        # "q8_0" for a middle ground. Quantized KV requires flash attention (on).
+        "kv_cache_type": "q4_0",
     },
     # Tool settings
     "tools": {
