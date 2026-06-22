@@ -1,14 +1,14 @@
 #!/bin/bash
 # ──────────────────────────────────────────────
-# Qwable-9B-Claude-Fable-5 (distilled from Claude Fable 5)
+# gemma-4-12B-coder-fable5-composer2.5 v1 (Gemma 4 12B coder)
 # Environment setup script (Ubuntu + CUDA 12.x)
 # ──────────────────────────────────────────────
 
 set -e
 
 echo "================================================"
-echo "  Setup: Qwable-9B-Claude-Fable-5 (Q5_K_M)"
-echo "  Target: NVIDIA GPU, 8GB+ VRAM (single GPU OK)"
+echo "  Setup: Gemma4-12B-Coder · Composer 2.5 x Fable 5 (Q6_K)"
+echo "  Target: NVIDIA GPU, 12GB+ VRAM (single GPU OK)"
 echo "================================================"
 
 # 1. GPU check
@@ -30,8 +30,9 @@ pip install huggingface_hub --break-system-packages -q
 echo ""
 echo "Installing llama-cpp-python (CUDA build)..."
 echo "   This includes a compile step and may take a few minutes..."
+echo "   NOTE: the model uses the gemma4_unified architecture — a recent build is required."
 CMAKE_ARGS="-DGGML_CUDA=on" \
-pip install llama-cpp-python \
+pip install "llama-cpp-python>=0.3.10" \
     --force-reinstall \
     --no-cache-dir \
     --break-system-packages
@@ -48,7 +49,7 @@ print(f'   version: {llama_cpp.__version__}')
 
 # 5. Pre-download model (optional)
 echo ""
-read -p "Download the model now? (Q5_K_M ~6.2GB) [y/N]: " download_now
+read -p "Download the model now? (Q6_K ~9.11GB) [y/N]: " download_now
 
 if [[ "$download_now" =~ ^[Yy]$ ]]; then
     python3 -c "
@@ -60,8 +61,8 @@ model_dir.mkdir(parents=True, exist_ok=True)
 
 print('Starting download...')
 path = hf_hub_download(
-    repo_id='mradermacher/Qwable-9B-Claude-Fable-5-GGUF',
-    filename='Qwable-9B-Claude-Fable-5.Q5_K_M.gguf',
+    repo_id='yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF',
+    filename='gemma4-coding-Q6_K.gguf',
     local_dir=str(model_dir),
     local_dir_use_symlinks=False,
 )
@@ -74,7 +75,7 @@ echo "================================================"
 echo "  Setup complete!"
 echo ""
 echo "  How to run:"
-echo "    qwable                         # Interactive coding agent (in any project)"
-echo "    python3 run_qwable.py          # Standalone chat demo"
-echo "    python3 run_qwable.py --demo   # One-shot inference example"
+echo "    gemmable                         # Interactive coding agent (in any project)"
+echo "    python3 run_gemmable.py          # Standalone chat demo"
+echo "    python3 run_gemmable.py --demo   # One-shot inference example"
 echo "================================================"

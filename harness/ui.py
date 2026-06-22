@@ -36,11 +36,11 @@ console = Console(theme=THEME)
 # ── Banner ───────────────────────────────────────────────────
 
 BANNER_TEXT = """\
-   ██    █   █   ███   ████   █      █████
-  █  █   █   █  █   █  █   █  █      █
-  █  █   █ █ █  █████  ████   █      ███
-  █ █    ██ ██  █   █  █   █  █      █
-   ██ █  █   █  █   █  ████   █████  █████"""
+   ████  █████  █   █  █   █   ███   ████   █      █████
+  █      █      ██ ██  ██ ██  █   █  █   █  █      █
+  █  ██  ███    █ █ █  █ █ █  █████  ████   █      ███
+  █   █  █      █   █  █   █  █   █  █   █  █      █
+   ████  █████  █   █  █   █  █   █  ████   █████  █████"""
 
 
 def print_banner(cwd: str, gpu_info: str = ""):
@@ -51,7 +51,7 @@ def print_banner(cwd: str, gpu_info: str = ""):
     console.print(
         Panel(
             f"[bold]Local AI Coding Agent[/]\n"
-            f"[dim]Qwable-9B-Claude-Fable-5 · distilled from Claude Fable 5[/]\n"
+            f"[dim]Gemma4-12B-Coder · Composer 2.5 × Fable 5 (Q6_K)[/]\n"
             f"\n"
             f"[bold blue]>[/] Working directory: [bold]{cwd}[/]\n"
             f"{f'[bold blue]>[/] {gpu_info}' if gpu_info else ''}"
@@ -191,7 +191,7 @@ def print_response(text: str):
     console.print(
         Panel(
             Markdown(text, code_theme="monokai"),
-            title="[bold green]qwable[/]",
+            title="[bold green]gemmable[/]",
             title_align="left",
             border_style="green",
             padding=(0, 2),
@@ -200,53 +200,65 @@ def print_response(text: str):
     console.print()
 
 
-def stream_response(token_iter, strip_thinking_fn) -> str:
-    """Streaming: accumulate tokens into the thinking buffer until </think>, then print live."""
+def stream_response(token_iter, strip_thinking_fn, buffer_thinking: bool = False) -> str:
+    """Stream the model's response to the console, returning the full raw text.
+
+    buffer_thinking=False (default, for Gemma): print every token live as it
+    arrives — Gemma reasons in the open with no <think> tags, so there is nothing
+    to hide and live streaming is the right UX.
+
+    buffer_thinking=True (for <think>-tag models): suppress output until </think>
+    appears, render the reasoning in a thinking panel, then stream the answer live.
+    """
     full_text = ""
-    thinking_done = False
     printed_header = False
 
+    def _header():
+        nonlocal printed_header
+        if not printed_header:
+            console.print()
+            console.print("[bold green]gemmable[/] ", end="")
+            printed_header = True
+
+    # ── Live mode: no thinking tags expected — stream straight through ──
+    if not buffer_thinking:
+        for token in token_iter:
+            full_text += token
+            _header()
+            console.print(token, end="", highlight=False)
+        if printed_header:
+            console.print()
+            console.print()
+        return full_text
+
+    # ── Buffered mode: hold back until </think>, then stream the answer ──
+    thinking_done = False
     for token in token_iter:
         full_text += token
-
-        # Phase 1: accumulate only (no output) until </think> appears
         if not thinking_done:
             if "</think>" in full_text:
-                # Everything before </think> is thinking (the model may start without <think>)
                 idx = full_text.index("</think>") + len("</think>")
                 thinking_text = full_text[:full_text.index("</think>")]
-                # Strip the <think> tag if present
                 if "<think>" in thinking_text:
                     thinking_text = thinking_text[thinking_text.index("<think>") + len("<think>"):]
                 thinking_text = thinking_text.strip()
                 if thinking_text:
                     print_thinking(thinking_text)
-
-                # Print whatever answer has already been produced after </think>
                 answer_so_far = full_text[idx:].lstrip("\n ")
                 if answer_so_far:
-                    console.print()
-                    console.print("[bold green]qwable[/] ", end="")
-                    printed_header = True
+                    _header()
                     console.print(answer_so_far, end="", highlight=False)
                 thinking_done = True
             continue
-
-        # Phase 2: live answer output
-        if not printed_header:
-            console.print()
-            console.print("[bold green]qwable[/] ", end="")
-            printed_header = True
+        _header()
         console.print(token, end="", highlight=False)
 
     # No </think> was ever seen — fall back to strip_thinking
     if not thinking_done and full_text:
         _, answer = strip_thinking_fn(full_text)
         if answer:
-            console.print()
-            console.print("[bold green]qwable[/] ", end="")
+            _header()
             console.print(answer, end="", highlight=False)
-            printed_header = True
 
     if printed_header:
         console.print()

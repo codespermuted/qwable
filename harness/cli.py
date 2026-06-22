@@ -28,7 +28,7 @@ def main():
             i += 2
         elif args[i] == "--no-stream":
             # Disable streaming (for debugging)
-            os.environ["QWABLE_NO_STREAM"] = "1"
+            os.environ["GEMMABLE_NO_STREAM"] = "1"
             i += 1
         else:
             rest_args.append(args[i])
@@ -36,7 +36,7 @@ def main():
 
     # Load settings
     settings = Settings.load()
-    if os.environ.get("QWABLE_NO_STREAM"):
+    if os.environ.get("GEMMABLE_NO_STREAM"):
         settings.set("ui.streaming", False)
 
     # Load or create a session

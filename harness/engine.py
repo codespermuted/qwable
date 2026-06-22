@@ -10,10 +10,11 @@ logger = logging.getLogger(__name__)
 
 _llm = None
 _n_ctx = 8192  # Set when the model is loaded
+_merge_system = True  # Set when the model loads — Gemma has no `system` role
 
 # Defaults — can be overridden in settings.json
-DEFAULT_REPO = "mradermacher/Qwable-9B-Claude-Fable-5-GGUF"
-DEFAULT_FILE = "Qwable-9B-Claude-Fable-5.Q5_K_M.gguf"
+DEFAULT_REPO = "yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF"
+DEFAULT_FILE = "gemma4-coding-Q6_K.gguf"
 MODEL_DIR = Path.home() / "models"
 
 
@@ -31,6 +32,8 @@ def get_llm():
     settings = Settings.load()
     model_repo = settings.get("model.repo", DEFAULT_REPO)
     model_file = settings.get("model.file", DEFAULT_FILE)
+    global _merge_system
+    _merge_system = settings.get("model.merge_system_into_user", True)
 
     # Detect GPUs and build config
     gpus = detect_gpus()
@@ -70,11 +73,38 @@ def get_n_ctx() -> int:
     return _n_ctx
 
 
+def _prepare_messages(messages: list[dict]) -> list[dict]:
+    """Adapt messages to the model's chat template.
+
+    Gemma's chat template has no `system` role and rejects it. When
+    `model.merge_system_into_user` is set, fold any leading system message into
+    the first user turn so the Gemma template applies cleanly.
+    """
+    if not _merge_system:
+        return messages
+    sys_parts = [m["content"] for m in messages if m.get("role") == "system" and m.get("content")]
+    if not sys_parts:
+        return messages
+    sys_text = "\n\n".join(sys_parts)
+    rest = [m for m in messages if m.get("role") != "system"]
+    merged: list[dict] = []
+    injected = False
+    for m in rest:
+        if not injected and m.get("role") == "user":
+            merged.append({"role": "user", "content": sys_text + "\n\n" + m["content"]})
+            injected = True
+        else:
+            merged.append(m)
+    if not injected:  # no user turn yet — seed one with the system text
+        merged.insert(0, {"role": "user", "content": sys_text})
+    return merged
+
+
 def chat_completion(messages: list[dict], max_tokens: int = 4096, temperature: float = 0.3) -> dict:
     """Run a chat completion and return the raw response dict."""
     llm = get_llm()
     return llm.create_chat_completion(
-        messages=messages,
+        messages=_prepare_messages(messages),
         max_tokens=max_tokens,
         temperature=temperature,
         top_p=0.9,
@@ -85,7 +115,7 @@ def chat_completion_stream(messages: list[dict], max_tokens: int = 4096, tempera
     """Streaming chat completion. Yields tokens one at a time."""
     llm = get_llm()
     stream = llm.create_chat_completion(
-        messages=messages,
+        messages=_prepare_messages(messages),
         max_tokens=max_tokens,
         temperature=temperature,
         top_p=0.9,
@@ -99,7 +129,13 @@ def chat_completion_stream(messages: list[dict], max_tokens: int = 4096, tempera
 
 
 def strip_thinking(text: str) -> tuple[str, str]:
-    """Remove <think>...</think> blocks and internal reasoning, returning (thinking, answer)."""
+    """Split out <think>...</think> reasoning, returning (thinking, answer).
+
+    Gemma reasons "in the open" — its chain-of-thought is part of the visible
+    answer rather than wrapped in <think> tags — so we ONLY special-case explicit
+    <think> tags (harmless if absent) and never strip prose heuristically, which
+    would wrongly hide the coder's reasoning about edge cases and approach.
+    """
     import re
 
     # Handle <think>...</think> blocks (there may be several)
@@ -114,29 +150,5 @@ def strip_thinking(text: str) -> tuple[str, str]:
     if text.lstrip().startswith("</think>"):
         answer = text.split("</think>", 1)[1].strip()
         return "", answer
-
-    # Heuristic: strip internal reasoning lines that appear before the real answer.
-    # The model often starts with "The user wants..." / "Let me..." / "I need to..." etc.
-    # Detect these patterns and move them into the thinking section.
-    lines = text.split("\n")
-    reasoning_lines = []
-    answer_start = 0
-    reasoning_prefixes = (
-        "the user ", "let me ", "i need to ", "i should ", "i'll ",
-        "i will ", "looking at ", "based on ", "now i ", "first,",
-    )
-    for i, line in enumerate(lines):
-        stripped = line.strip().lower()
-        if stripped and any(stripped.startswith(p) for p in reasoning_prefixes):
-            reasoning_lines.append(line.strip())
-            answer_start = i + 1
-        else:
-            break
-
-    if reasoning_lines and answer_start < len(lines):
-        thinking = "\n".join(reasoning_lines)
-        answer = "\n".join(lines[answer_start:]).strip()
-        if answer:
-            return thinking, answer
 
     return "", text

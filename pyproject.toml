@@ -3,14 +3,15 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "qwable"
-version = "0.2.0"
-description = "Local AI coding agent powered by Qwable-9B-Claude-Fable-5, a Claude Fable 5 reasoning distillation, combined with the Claude Fable 5 system prompt"
+name = "gemmable"
+version = "0.3.0"
+description = "Local AI coding agent powered by gemma-4-12B-coder-fable5 (Gemma 4 12B coder distilled on verified Python CoT + Claude Fable 5 traces), combined with the Claude Fable 5 system prompt"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
-    "llama-cpp-python>=0.3.0",
+    # Needs a recent build: the model uses the gemma4_unified architecture
+    "llama-cpp-python>=0.3.10",
     "huggingface_hub>=0.20.0",
     "rich>=13.0.0",
     "prompt_toolkit>=3.0.0",
@@ -23,7 +24,7 @@ dependencies = [
 cuda = []  # CUDA build handled separately via CMAKE_ARGS
 
 [project.scripts]
-qwable = "harness.cli:main"
+gemmable = "harness.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["harness*"]

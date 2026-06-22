@@ -6,8 +6,9 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Minimum VRAM (MB) required for the Q5_K_M model (~6.2GB) plus context headroom
-MIN_TOTAL_VRAM_MB = 8_000
+# Minimum VRAM (MB) for the default Q6_K model (~9.11GB) plus context headroom.
+# ~12GB lands a usable context; for 8GB cards switch model.file to Q4_K_M (~6.87GB).
+MIN_TOTAL_VRAM_MB = 11_000
 
 
 def detect_gpus() -> list[dict]:
@@ -46,8 +47,9 @@ def build_llama_config(gpus: list[dict]) -> dict:
     if not gpus:
         raise RuntimeError(
             "No NVIDIA GPU detected.\n"
-            "Qwable requires a GPU with at least 8GB of total VRAM for the 9B model.\n"
-            "(Set a smaller quantization in ~/.qwable/settings.json for tighter VRAM.)"
+            "Gemmable's default Q6_K model (~9.11GB) wants ~12GB of total VRAM.\n"
+            "For 8GB cards, set model.file to a smaller quant (e.g. gemma4-coding-Q4_K_M.gguf,\n"
+            "~6.87GB) in ~/.gemmable/settings.json."
         )
 
     total_vram = sum(g["total_mb"] for g in gpus)
@@ -58,12 +60,13 @@ def build_llama_config(gpus: list[dict]) -> dict:
         raise RuntimeError(
             f"Insufficient VRAM: {total_vram:,}MB across {len(gpus)} GPU(s).\n"
             f"  GPU: {gpu_info}\n"
-            f"  Required: ~{MIN_TOTAL_VRAM_MB:,}MB for Q5_K_M (9B model).\n"
+            f"  Required: ~{MIN_TOTAL_VRAM_MB:,}MB for Q6_K (Gemma 4 12B, ~9.11GB).\n"
             f"\n"
-            f"Alternatives:\n"
-            f"  - Use a smaller quantization (Q4_K_M ~5.4GB, Q3_K_M, IQ4_XS)\n"
-            f"    set model.file in ~/.qwable/settings.json\n"
-            f"  - Add more GPU VRAM"
+            f"Alternatives (set model.file in ~/.gemmable/settings.json):\n"
+            f"  - gemma4-coding-Q4_K_M.gguf  (~6.87GB, sweet spot for 8GB)\n"
+            f"  - gemma4-coding-Q3_K_M.gguf  (~5.7GB)\n"
+            f"  - gemma4-coding-Q2_K.gguf    (~4.5GB, runs almost anywhere)\n"
+            f"  - or add more GPU VRAM"
         )
 
     if total_free < MIN_TOTAL_VRAM_MB:
@@ -83,9 +86,12 @@ def build_llama_config(gpus: list[dict]) -> dict:
         total = sum(g["total_mb"] for g in gpus)
         tensor_split = [g["total_mb"] / total for g in gpus]
 
-    # Adjust context size based on free VRAM
+    # Adjust context size based on free VRAM. Gemma 4 supports up to 256K, but the
+    # KV cache grows with n_ctx, so scale it to the headroom above the model weights.
     headroom = total_free - MIN_TOTAL_VRAM_MB
-    if headroom > 12000:
+    if headroom > 20000:
+        n_ctx = 65536
+    elif headroom > 12000:
         n_ctx = 32768
     elif headroom > 8000:
         n_ctx = 24576

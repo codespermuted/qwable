@@ -96,7 +96,7 @@ def _show_help():
     table.add_row("/save", "Save session to disk")
     table.add_row("/sessions", "List saved sessions")
     table.add_row("/resume [dim]<id>[/]", "Resume a saved session")
-    table.add_row("/quit", "Exit Qwable")
+    table.add_row("/quit", "Exit Gemmable")
 
     ui.console.print(table)
     ui.console.print()

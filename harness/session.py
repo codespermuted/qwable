@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-SESSION_DIR = Path.home() / ".qwable" / "sessions"
+SESSION_DIR = Path.home() / ".gemmable" / "sessions"
 
 # Rough characters-per-token estimate for mixed English/Korean text
 CHARS_PER_TOKEN = 3

@@ -1,4 +1,4 @@
-"""Settings management — loads ~/.qwable/settings.json with defaults."""
+"""Settings management — loads ~/.gemmable/settings.json with defaults."""
 from __future__ import annotations
 
 import json
@@ -9,21 +9,27 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-CONFIG_DIR = Path.home() / ".qwable"
+CONFIG_DIR = Path.home() / ".gemmable"
 SETTINGS_PATH = CONFIG_DIR / "settings.json"
 
 # Default settings
 DEFAULTS: dict[str, Any] = {
     # Model settings
     "model": {
-        "repo": "mradermacher/Qwable-9B-Claude-Fable-5-GGUF",
-        "file": "Qwable-9B-Claude-Fable-5.Q5_K_M.gguf",
+        # gemma-4-12B-coder-fable5-composer2.5 v1 (Gemma 4 12B coder distilled on
+        # verified Python CoT + Fable 5 second-attempt traces). Q6_K ≈ 9.11 GB.
+        "repo": "yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF",
+        "file": "gemma4-coding-Q6_K.gguf",
         "temperature": 0.3,
         "max_tokens": 4096,
-        # System prompt identity layer: "fable" (Fable 5 behavioral core +
-        # local operating layer, default), "fable-full" (entire verbatim Fable 5
-        # prompt — large, needs a big context window), or "lite" (operating layer only).
+        # System prompt identity layer (the project's premise — distill + Fable 5 prompt):
+        #   "fable"      Fable 5 behavioral core + operating layer (default)
+        #   "fable-full" entire verbatim Fable 5 prompt + operating layer (large)
+        #   "lite"       operating layer only (clean coding instructions, no persona)
         "system_prompt_mode": "fable",
+        # Gemma's chat template has no `system` role — fold the system prompt into
+        # the first user turn before inference. Keep True for any Gemma model.
+        "merge_system_into_user": True,
     },
     # Tool settings
     "tools": {
@@ -54,6 +60,9 @@ DEFAULTS: dict[str, Any] = {
         "show_thinking": True,
         "show_token_usage": True,
         "streaming": True,
+        # Gemma reasons "in the open" (no <think>...</think> tags), so stream every
+        # token live. Set True only for models that wrap reasoning in <think> tags.
+        "buffer_thinking": False,
     },
 }
 

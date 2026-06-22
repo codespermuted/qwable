@@ -19,10 +19,10 @@ from .tools import (
 from . import ui
 
 # ── Fable 5 identity layer ───────────────────────────────────
-# Qwable runs a Qwen3.5-9B model knowledge-distilled from Claude Fable 5.
-# To make the distilled student behave like its teacher, we prepend the
-# Claude Fable 5 system prompt as an identity/behavior layer, then ground it
-# in the local-CLI environment with the operating layer below.
+# Gemmable runs gemma-4-12B-coder-fable5 (a Gemma 4 12B coder distilled partly
+# on Claude Fable 5 traces). Per the project premise, we prepend the Claude
+# Fable 5 system prompt as an identity/behavior layer, then ground it in the
+# local-CLI environment with the operating layer below.
 #
 #   mode = "fable"      Fable 5 behavioral/identity core + operating layer (default)
 #   mode = "fable-full" the ENTIRE verbatim Fable 5 prompt + operating layer
@@ -54,9 +54,9 @@ def load_fable_prompt(mode: str) -> str:
 # correctly whether or not the identity layer is prepended ("elsewhere", not
 # "above"), so it also works standalone in lite mode.
 OPERATING_TEMPLATE = """\
-# Qwable — Local Agent Environment
+# Gemmable — Local Agent Environment
 
-You are **Qwable** — a Qwen3.5-9B model knowledge-distilled from Claude Fable 5, \
+You are **Gemmable** — a Gemma 4 12B coding model (Composer 2.5 × Fable 5 distillation), \
 running entirely **locally** as a command-line coding agent on the user's own machine.
 The identity and behavioral principles described elsewhere in this prompt still apply, \
 but your runtime environment is NOT the Anthropic web/app chat interface: you have \
@@ -287,7 +287,8 @@ class ConversationRuntime:
         max_tokens = self.settings.get("model.max_tokens", 4096)
         temperature = self.settings.get("model.temperature", 0.3)
         token_iter = chat_completion_stream(messages, max_tokens=max_tokens, temperature=temperature)
-        raw = ui.stream_response(token_iter, strip_thinking)
+        buffer_thinking = self.settings.get("ui.buffer_thinking", False)
+        raw = ui.stream_response(token_iter, strip_thinking, buffer_thinking=buffer_thinking)
         return raw
 
     def _run_batch(self, messages: list[dict]) -> str:
