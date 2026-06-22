@@ -92,8 +92,11 @@ def main():
                     ui.print_error(str(e))
             continue
 
-        # /slash command
-        if user_input.startswith("/"):
+        # /slash command — but only when it looks like one. A message that merely
+        # starts with "/" (e.g. an absolute path "/home/jhyu/...") must NOT be eaten.
+        first = user_input.split()[0]
+        looks_like_command = " " not in user_input and "/" not in first[1:]
+        if user_input.startswith("/") and looks_like_command:
             response = handle_slash_command(user_input, session, cwd)
             if response == "__EXIT__":
                 ui.console.print("[dim]Bye![/]")
@@ -102,8 +105,9 @@ def main():
                 if response:
                     ui.print_command_response(response)
                 continue
-            ui.print_warning(f"Unknown command: {user_input.split()[0]}")
+            ui.print_warning(f"Unknown command: {first}")
             continue
+        # else: falls through and is sent to the model as a normal prompt
 
         # Normal prompt -> run a turn
         result = runtime.run_turn(user_input)

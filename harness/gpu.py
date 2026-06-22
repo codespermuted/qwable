@@ -38,12 +38,17 @@ def detect_gpus() -> list[dict]:
     return gpus
 
 
-def build_llama_config(gpus: list[dict]) -> dict:
+def build_llama_config(gpus: list[dict], min_vram_mb: int | None = None) -> dict:
     """
     Build a llama.cpp config based on available GPUs.
     Returns a dict containing n_gpu_layers, tensor_split, n_ctx, etc.
     Raises RuntimeError if there is not enough VRAM.
+
+    min_vram_mb: VRAM floor for the chosen model/quant. Defaults to
+    MIN_TOTAL_VRAM_MB (tuned for the Q6_K default ~9.11GB); override via
+    settings model.min_vram_mb when you switch to a bigger/smaller model.
     """
+    min_vram = min_vram_mb or MIN_TOTAL_VRAM_MB
     if not gpus:
         raise RuntimeError(
             "No NVIDIA GPU detected.\n"
@@ -55,12 +60,12 @@ def build_llama_config(gpus: list[dict]) -> dict:
     total_vram = sum(g["total_mb"] for g in gpus)
     total_free = sum(g["free_mb"] for g in gpus)
 
-    if total_vram < MIN_TOTAL_VRAM_MB:
+    if total_vram < min_vram:
         gpu_info = ", ".join(f"{g['name']} ({g['total_mb']}MB)" for g in gpus)
         raise RuntimeError(
             f"Insufficient VRAM: {total_vram:,}MB across {len(gpus)} GPU(s).\n"
             f"  GPU: {gpu_info}\n"
-            f"  Required: ~{MIN_TOTAL_VRAM_MB:,}MB for Q6_K (Gemma 4 12B, ~9.11GB).\n"
+            f"  Required: ~{min_vram:,}MB for Q6_K (Gemma 4 12B, ~9.11GB).\n"
             f"\n"
             f"Alternatives (set model.file in ~/.gemmable/settings.json):\n"
             f"  - gemma4-coding-Q4_K_M.gguf  (~6.87GB, sweet spot for 8GB)\n"
@@ -69,12 +74,12 @@ def build_llama_config(gpus: list[dict]) -> dict:
             f"  - or add more GPU VRAM"
         )
 
-    if total_free < MIN_TOTAL_VRAM_MB:
+    if total_free < min_vram:
         gpu_info = ", ".join(f"{g['name']} (free {g['free_mb']}MB)" for g in gpus)
         raise RuntimeError(
             f"Insufficient free VRAM: {total_free:,}MB free across {len(gpus)} GPU(s).\n"
             f"  GPU: {gpu_info}\n"
-            f"  Required: ~{MIN_TOTAL_VRAM_MB:,}MB free.\n"
+            f"  Required: ~{min_vram:,}MB free.\n"
             f"\n"
             f"Stop other GPU processes to free VRAM (check with nvidia-smi)."
         )

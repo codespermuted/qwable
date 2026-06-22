@@ -40,7 +40,10 @@ DEFAULTS: dict[str, Any] = {
     # Tool settings
     "tools": {
         "max_tool_rounds": 8,
-        "tool_output_limit": 1500,
+        # Per-tool-result char budget fed back to the model. 1500 was too small —
+        # it cut Grep/Glob/FileRead to ~25 lines, so the model saw a partial listing
+        # and wrongly concluded "not found". 4000 keeps results usable in context.
+        "tool_output_limit": 4000,
         "bash_timeout": 120,
     },
     # Session settings

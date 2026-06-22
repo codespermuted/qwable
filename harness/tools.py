@@ -232,24 +232,37 @@ def _exec_glob(call: ToolCall, cwd: str) -> ToolResult:
     matches = sorted(glob_mod.glob(full_pattern, recursive=True))
     if not matches:
         return ToolResult(name="Glob", output="No matches found.")
-    # Cap output length
-    if len(matches) > 200:
-        matches = matches[:200]
-        matches.append(f"... and more (truncated at 200)")
+    # Cap output length. Results are sorted alphabetically, so a small cap on a big
+    # tree hides whole subtrees — warn loudly so the model narrows instead of
+    # concluding "not found".
+    total = len(matches)
+    if total > 300:
+        matches = matches[:300]
+        matches.append(
+            f"... TRUNCATED: showing 300 of {total} matches (alphabetical). "
+            f"Results are INCOMPLETE — narrow the path or pattern (e.g. search a "
+            f"subdirectory) rather than assuming missing files don't exist."
+        )
     return ToolResult(name="Glob", output="\n".join(matches))
 
 
 def _exec_grep(call: ToolCall, cwd: str) -> ToolResult:
     pattern = call.arguments["pattern"]
     search_path = call.arguments.get("path", cwd)
-    file_glob = call.arguments.get("glob", "")
+    file_glob = (call.arguments.get("glob") or "").strip()
 
     cmd = ["grep", "-rn", "--color=never"]
-    if file_glob:
-        cmd += ["--include", file_glob]
-    cmd += [pattern, search_path]
+    # grep --include matches the BASENAME only, so a path-style glob like "**/*"
+    # matches nothing and silently kills the search. Treat match-everything globs
+    # as no filter, and reduce a path glob ("**/*.py") to its basename ("*.py").
+    if file_glob and file_glob not in ("**/*", "**", "*", "*/*", "**/"):
+        basename_glob = file_glob.rsplit("/", 1)[-1] if "/" in file_glob else file_glob
+        if basename_glob and basename_glob != "*":
+            cmd += ["--include", basename_glob]
+    cmd += ["-e", pattern, search_path]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    # cwd=cwd so a relative `path` resolves against the agent's working dir
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, cwd=cwd)
     output = result.stdout.strip()
     if not output:
         return ToolResult(name="Grep", output="No matches found.")

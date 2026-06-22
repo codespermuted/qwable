@@ -14,12 +14,18 @@ import sys
 import os
 from pathlib import Path
 
+# Single source of truth: read the same settings the `gemmable` agent uses, so
+# changing model.* in ~/.gemmable/settings.json also drives this standalone demo.
+from harness.config import Settings
+_S = Settings.load()
+
 # ──────────────────────────────────────────────
 # 1. Model download (runs only on first invocation)
 # ──────────────────────────────────────────────
-MODEL_REPO = "yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF"
-MODEL_FILE = "gemma4-coding-Q6_K.gguf"
+MODEL_REPO = _S.get("model.repo")
+MODEL_FILE = _S.get("model.file")
 MODEL_DIR = Path.home() / "models"
+_KV_MAP = {"f16": 1, "q8_0": 8, "q4_0": 2}
 
 
 def download_model() -> str:
@@ -51,14 +57,18 @@ def load_model(model_path: str):
     from llama_cpp import Llama
 
     print("Loading model onto GPU...")
-    llm = Llama(
+    kw = dict(
         model_path=model_path,
         n_gpu_layers=-1,           # Offload all layers to GPU
         n_ctx=16384,               # Gemma 4 supports up to 256K; raise if VRAM allows
         n_batch=512,               # Batch size
-        flash_attn=True,           # Enable Flash Attention
+        flash_attn=True,           # Enable Flash Attention (also required for quantized KV)
         verbose=False,
     )
+    kv = _KV_MAP.get(str(_S.get("model.kv_cache_type", "q4_0")).lower())
+    if kv and kv != 1:             # q4_0 / q8_0 shrink Gemma's heavy KV cache
+        kw["type_k"] = kw["type_v"] = kv
+    llm = Llama(**kw)
     print("Model loaded.")
     return llm
 

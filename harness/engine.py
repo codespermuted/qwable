@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from .config import DEFAULTS
 from .gpu import detect_gpus, build_llama_config, print_gpu_summary
 
 logger = logging.getLogger(__name__)
@@ -12,9 +13,9 @@ _llm = None
 _n_ctx = 8192  # Set when the model is loaded
 _merge_system = True  # Set when the model loads — Gemma has no `system` role
 
-# Defaults — can be overridden in settings.json
-DEFAULT_REPO = "yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF"
-DEFAULT_FILE = "gemma4-coding-Q6_K.gguf"
+# Defaults come from config.DEFAULTS (the single source of truth); overridable in settings.json
+DEFAULT_REPO = DEFAULTS["model"]["repo"]
+DEFAULT_FILE = DEFAULTS["model"]["file"]
 MODEL_DIR = Path.home() / "models"
 
 
@@ -40,7 +41,7 @@ def get_llm():
     print("Detecting GPUs:")
     if gpus:
         print_gpu_summary(gpus)
-    config = build_llama_config(gpus)
+    config = build_llama_config(gpus, settings.get("model.min_vram_mb"))
 
     # KV cache dtype — q4_0/q8_0 shrink Gemma's heavy iSWA KV cache (needs flash attn).
     # ggml type ids: f16=1, q4_0=2, q8_0=8.
